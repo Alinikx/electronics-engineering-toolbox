@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ohm,network,led,divider,preferred,rc,SERIES} from '../src/calculations.js';
+const close=(actual,expected,tol=1e-10)=>assert.ok(Math.abs(actual-expected)<=tol*Math.max(1,Math.abs(expected)),actual+' != '+expected);
+test('Ohm law solves each pair',()=>{for(const z of [ohm('vr',12,1000),ohm('vi',12,.012),ohm('ir',.012,1000)]){close(z.voltage,12);close(z.current,.012);close(z.resistance,1000);close(z.power,.144);}});
+test('reject invalid Ohm input',()=>{for(const x of [0,-1,NaN,Infinity]) assert.throws(()=>ohm('vr',12,x));assert.throws(()=>ohm('wrong',1,1));});
+test('series and parallel networks',()=>{assert.deepEqual(network(100,100),{series:200,parallel:50});close(network(100,100,100).parallel,100/3);assert.throws(()=>network(100,0));});
+test('E series lengths, increasing order and endpoints',()=>{for(const [key,values] of Object.entries(SERIES)){assert.equal(values.length,Number(key.slice(1)));assert.equal(values[0],1);assert.ok(values.every((v,i)=>v<10&&(!i||v>values[i-1])));}assert.equal(SERIES.E192.at(-1),9.88);assert.equal(SERIES.E96.at(-1),9.76);assert.equal(SERIES.E48.at(-1),9.53);assert.equal(SERIES.E24.at(-1),9.1);assert.equal(SERIES.E12.at(-1),8.2);assert.ok(SERIES.E192.includes(9.2));});
+test('preferred exact match, adjacent decades and signed error',()=>{assert.deepEqual(preferred(4700,'E12'),{lower:4700,upper:4700,nearest:4700,error:0});const x=preferred(990,'E24');assert.equal(x.lower,910);assert.equal(x.upper,1000);assert.equal(x.nearest,1000);close(x.error,100*(1000/990-1));assert.equal(preferred(.099,'E96').upper,.1);assert.equal(preferred(115,'E24').nearest,110);});
+test('preferred values reject invalid input',()=>{assert.throws(()=>preferred(0,'E24'));assert.throws(()=>preferred(100,'E5'));assert.throws(()=>preferred(100,'toString'));});
+test('LED rounds up and computes actual current and power',()=>{const z=led(5,2,1,.01,'E24');assert.equal(z.resistance,300);assert.equal(z.actualResistance,300);close(z.actualCurrent,.01);close(z.power,.03);const rounded=led(5,2.1,1,.01,'E24');assert.equal(rounded.actualResistance,300);assert.ok(rounded.actualCurrent<=.01);});
+test('LED rejects insufficient headroom and fractional count',()=>{assert.throws(()=>led(4,2,2,.01,'E12'));assert.throws(()=>led(5,2,1.5,.01,'E12'));});
+test('divider unloaded and loaded with power checks',()=>{const a=divider(10,1000,1000);close(a.output,5);close(a.thevenin,500);close(a.p1,.025);close(a.p2,.025);const b=divider(10,1000,1000,1000);close(b.output,10/3);close(b.current,10/1500);close(b.unloaded,5);assert.throws(()=>divider(10,1000,1000,0));});
+test('RC cutoff, gain, phase and complementary response',()=>{const fc=1/(2*Math.PI*1000*100e-9);const l=rc(1000,100e-9,'low',fc),h=rc(1000,100e-9,'high',fc);close(l.cutoff,fc);close(h.tau,1e-4);close(l.db,-3.01029995664);close(h.db,l.db);close(l.phase,-45);close(h.phase,45);close(l.gain*l.gain+h.gain*h.gain,1);assert.throws(()=>rc(1000,0,'low',100));assert.throws(()=>rc(1000,1e-9,'band',100));});
+
